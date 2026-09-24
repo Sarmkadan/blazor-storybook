@@ -1,0 +1,37 @@
+# Build results
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+[Ll]og/
+[Ll]ogs/
+TestResults/
+artifacts/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.swp
+
+# NuGet
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+
+# Coverage
+coverage*.json
+coverage*.xml
+coverage*.info
+*.coverage
+
+# Visual regression diffs (baselines are committed, diffs are not)
+__snapshots__/__diff__/
+
+# OS
+.DS_Store
+Thumbs.db
