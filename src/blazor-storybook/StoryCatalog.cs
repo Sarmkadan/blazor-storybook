@@ -36,9 +36,10 @@ public sealed class StoryCatalog : IStoryCatalog
     public event EventHandler? Changed;
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException"><paramref name="id"/> is <see langword="null"/>, empty, or white-space.</exception>
     public IStory? Find(string id)
     {
-        ArgumentNullException.ThrowIfNull(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
         lock (_lock)
         {
@@ -47,10 +48,18 @@ public sealed class StoryCatalog : IStoryCatalog
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException"><paramref name="story"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><c>story.Id</c> is <see langword="null"/>, empty, or white-space, or <c>story.ComponentType</c> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">A story with the same id (case-insensitive) is already registered.</exception>
     public void Add(IStory story)
     {
         ArgumentNullException.ThrowIfNull(story);
+        ArgumentException.ThrowIfNullOrWhiteSpace(story.Id, "story.Id");
+
+        if (story.ComponentType is null)
+        {
+            throw new ArgumentException("story.ComponentType must not be null.", "story.ComponentType");
+        }
 
         if (!AddCore(story, raise: true))
         {
@@ -63,8 +72,17 @@ public sealed class StoryCatalog : IStoryCatalog
     /// Stories whose id is already registered are skipped. <see cref="Changed"/> is raised once after the scan,
     /// and only when at least one story was added.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="assemblies"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="assemblies"/> contains a <see langword="null"/> element.</exception>
     public int Discover(params Assembly[] assemblies)
     {
+        ArgumentNullException.ThrowIfNull(assemblies);
+
+        if (assemblies.Any(assembly => assembly is null))
+        {
+            throw new ArgumentException("Assemblies must not contain null elements.", nameof(assemblies));
+        }
+
         Assembly[] targets = assemblies.Length > 0
             ? assemblies
             : _options.StoryAssemblies.Count > 0
