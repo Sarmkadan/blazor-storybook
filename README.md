@@ -54,6 +54,45 @@ IReadOnlyList<VisualDiffResult> results = await runner.RunAsync();
 Assert.All(results, r => Assert.NotEqual(VisualDiffStatus.Failed, r.Status));
 ```
 
+## Defining stories with StoryBuilder
+
+A story can also be created without a class. Use the fluent builder:
+
+```csharp
+IStory story = StoryBuilder.For<MyButton>("buttons/primary")
+    .WithTitle("Primary button")
+    .WithParameter("Text", "Save")
+    .WithTag("form")
+    .Build();
+```
+
+Or the `Story` record, which takes the id, title, component type, parameters and tags directly:
+
+```csharp
+var parameters = new Dictionary<string, object?>
+{
+    ["Text"] = "Delete",
+};
+string[] tags = ["form"];
+
+IStory story = new Story("buttons/danger", "Danger button", typeof(MyButton), parameters, tags);
+```
+
+`parameters` and `tags` are optional (`null` means none). `Story` copies both collections on construction.
+
+Registering a story:
+
+- **Explicitly:** `catalog.Add(story);` registers one story. It throws `InvalidOperationException` if the id is already registered.
+- **By discovery:** `catalog.Discover(assembly);` finds classes that implement `IStory`: non-abstract, non-generic, with a parameterless constructor, and public or internal. Stories built with `StoryBuilder` or `Story` are not found this way; register them with `Add`. Discovery skips ids that are already registered and returns the number of stories it added.
+
+Id rules (`StoryId.IsValid` checks them):
+
+- An id has one or more `/`-separated segments, e.g. `buttons/primary` or `buttons/form/primary`.
+- Each segment starts with a lower-case letter or digit, followed by lower-case letters, digits, `-` or `_`.
+- Ids are lower-cased and surrounding slashes are removed when a story is created. `StoryId.Normalize` does the same and also collapses repeated slashes.
+- `StoryUrl` uses `StoryId.IsValid` to reject invalid ids. Registration itself only rejects empty ids.
+- With `StoryBuilder`, the title can be omitted; it is then derived from the last id segment (`buttons/primary-large` becomes `Primary large`).
+
 ## Installation
 
 ```bash
@@ -64,7 +103,17 @@ Requires .NET 9.0 or later.
 
 ## Status
 
-Early scaffold. Public API shape is defined; implementations throw `NotImplementedException`.
+Implemented and covered by the xUnit suite (`dotnet test`):
+
+- Story model: `IStory`, `Story`, `StoryBuilder`, `StoryId`
+- Catalog: `StoryCatalog` with `Add`, `Find`, `Discover` and the `Changed` event
+- Hot reload: `HotReloadWatcher`
+- Static HTML rendering: `StaticStoryRenderer.RenderHtmlAsync`
+- Visual regression: `VisualRegressionRunner`, `PixelDiffer`, `FileBaselineStore`
+
+Not yet implemented:
+
+- Screenshot capture in the library. `StaticStoryRenderer.CaptureScreenshotAsync` throws `NotSupportedException`, so visual regression needs your own browser-backed `IStoryRenderer`.
 
 ## License
 
