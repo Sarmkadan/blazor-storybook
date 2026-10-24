@@ -7,13 +7,13 @@ public sealed class SnapshotPathResolverTests
     private static SnapshotPathResolver CreateResolver() => new(new StorybookOptions());
 
     [Fact]
-    public void Constructor_NullOptions_Throws()
+    public void Ctor_NullOptions_Throws()
     {
         Assert.Throws<ArgumentNullException>(() => new SnapshotPathResolver(null!));
     }
 
     [Fact]
-    public void GetBaselinePath_NestedId_UsesDirectoriesAndFileName()
+    public void GetBaselinePath_UsesStoryIdSegmentsAsDirectories()
     {
         var resolver = CreateResolver();
 
@@ -53,15 +53,20 @@ public sealed class SnapshotPathResolverTests
         Assert.Equal(Path.Combine("visual", "cards", "info.1280x720@1x.png"), path);
     }
 
+    public static TheoryData<Viewport, string> ViewportSuffixCases => new()
+    {
+        { Viewport.Desktop, "1280x720@1x" },
+        { Viewport.Mobile, "375x812@2x" },
+        { new Viewport(100, 100, 1.5), "100x100@1.5x" },
+    };
+
     [Theory]
-    [InlineData(1280, 720, 1.0, "1280x720@1x")]
-    [InlineData(375, 812, 2.0, "375x812@2x")]
-    [InlineData(800, 600, 1.5, "800x600@1.5x")]
-    public void GetViewportSuffix_FormatsScaleWithoutTrailingZero(int width, int height, double scale, string expected)
+    [MemberData(nameof(ViewportSuffixCases))]
+    public void GetViewportSuffix_FormatsScaleFactor(Viewport viewport, string expected)
     {
         var resolver = CreateResolver();
 
-        Assert.Equal(expected, resolver.GetViewportSuffix(new Viewport(width, height, scale)));
+        Assert.Equal(expected, resolver.GetViewportSuffix(viewport));
     }
 
     [Fact]
@@ -73,7 +78,7 @@ public sealed class SnapshotPathResolverTests
     }
 
     [Fact]
-    public void GetBaselinePath_InvalidFileNameCharacters_ReplacedWithUnderscore()
+    public void GetBaselinePath_SanitizesInvalidFileNameChars()
     {
         var resolver = CreateResolver();
         char invalid = Path.GetInvalidFileNameChars()[0];
@@ -87,7 +92,7 @@ public sealed class SnapshotPathResolverTests
     [InlineData("../escape")]
     [InlineData("a/../b")]
     [InlineData("a/..")]
-    public void GetBaselinePath_ParentReference_Throws(string storyId)
+    public void GetBaselinePath_RejectsParentTraversal(string storyId)
     {
         var resolver = CreateResolver();
 
