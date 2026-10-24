@@ -97,6 +97,43 @@ public sealed class StoryCatalogTests
         Assert.Equal(2, catalog.Stories.Count);
     }
 
+    [Fact]
+    public void Discover_RegistersParameterlessStories_AndRaisesChangedOnce()
+    {
+        var catalog = CreateCatalog();
+        int raised = 0;
+        catalog.Changed += (_, _) => raised++;
+
+        int added = catalog.Discover(typeof(StoryCatalogTests).Assembly);
+
+        Assert.Equal(added, catalog.Stories.Count);
+        Assert.NotNull(catalog.Find("discovered/one"));
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
+    public void Discover_SkipsAlreadyRegisteredIds_WithoutThrowing()
+    {
+        var catalog = CreateCatalog();
+        catalog.Discover(typeof(StoryCatalogTests).Assembly);
+        int raised = 0;
+        catalog.Changed += (_, _) => raised++;
+
+        int added = catalog.Discover(typeof(StoryCatalogTests).Assembly);
+
+        Assert.Equal(0, added);
+        Assert.Equal(0, raised);
+    }
+
+    public sealed class DiscoverableStory : IStory
+    {
+        public string Id => "discovered/one";
+        public string Title => Id;
+        public Type ComponentType => typeof(object);
+        public IReadOnlyDictionary<string, object?> Parameters { get; } = new Dictionary<string, object?>();
+        public IReadOnlyCollection<string> Tags { get; } = [];
+    }
+
     private sealed record FakeStory(string Id) : IStory
     {
         public string Title => Id;
