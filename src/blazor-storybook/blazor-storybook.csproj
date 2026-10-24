@@ -6,6 +6,8 @@
     <AssemblyName>BlazorStorybook</AssemblyName>
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- NU1510: Microsoft.Extensions.Options is already part of Microsoft.AspNetCore.App; the explicit package is kept so it stays in the nuspec. -->
+    <NoWarn>$(NoWarn);NU1510</NoWarn>
 
     <PackageId>BlazorStorybook</PackageId>
     <Version>0.1.0</Version>
@@ -18,6 +20,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.Extensions.Options" Version="9.0.6" />
   </ItemGroup>
 
