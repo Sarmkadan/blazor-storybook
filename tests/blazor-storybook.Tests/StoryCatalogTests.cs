@@ -9,7 +9,7 @@ public sealed class StoryCatalogTests
     private static IStory Story(string id) => new FakeStory(id);
 
     [Fact]
-    public void Add_AppendsInInsertionOrder()
+    public void Add_ThenStories_ContainsStoryInInsertionOrder()
     {
         var catalog = CreateCatalog();
         var first = Story("buttons/primary");
@@ -22,7 +22,7 @@ public sealed class StoryCatalogTests
     }
 
     [Fact]
-    public void Add_DuplicateId_ThrowsWithIdInMessage()
+    public void Add_DuplicateId_ThrowsInvalidOperationException()
     {
         var catalog = CreateCatalog();
         catalog.Add(Story("buttons/primary"));
@@ -42,7 +42,7 @@ public sealed class StoryCatalogTests
     }
 
     [Fact]
-    public void Add_RaisesChanged()
+    public void Add_RaisesChangedOnce()
     {
         var catalog = CreateCatalog();
         int raised = 0;
@@ -70,10 +70,10 @@ public sealed class StoryCatalogTests
     public void Find_IsCaseInsensitive()
     {
         var catalog = CreateCatalog();
-        var story = Story("Buttons/Primary");
+        var story = Story("buttons/primary");
         catalog.Add(story);
 
-        Assert.Same(story, catalog.Find("buttons/primary"));
+        Assert.Same(story, catalog.Find("buttons/Primary"));
     }
 
     [Fact]
