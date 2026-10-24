@@ -99,14 +99,111 @@ public sealed class StoryTreeTests
     }
 
     [Fact]
+    public void Build_CreatesGroupNodesForIntermediateSegments()
+    {
+        var root = BuildSample();
+
+        Assert.Collection(
+            root.Children,
+            child => Assert.Equal("forms", child.Name),
+            child => Assert.Equal("layout", child.Name),
+            child => Assert.Equal("about", child.Name));
+        Assert.All(root.Children.Take(2), group => Assert.NotEmpty(group.Children));
+    }
+
+    [Fact]
+    public void Build_GroupsSortedBeforeLeaves_ThenAlphabetical()
+    {
+        var forms = Find(BuildSample(), "forms");
+
+        Assert.Collection(
+            forms.Children,
+            child =>
+            {
+                Assert.Equal("inputs", child.Name);
+                Assert.NotEmpty(child.Children);
+            },
+            child =>
+            {
+                Assert.Equal("button", child.Name);
+                Assert.Empty(child.Children);
+            });
+    }
+
+    [Fact]
+    public void Build_LeafNodeCarriesStory()
+    {
+        var text = new FakeStory("forms/inputs/text");
+        var about = new FakeStory("about");
+        var root = StoryTree.Build([text, about]);
+
+        Assert.Same(about, Find(root, "about").Story);
+        Assert.Same(text, Find(root, "forms/inputs/text").Story);
+    }
+
+    [Fact]
+    public void Build_GroupNodeHasNullStory()
+    {
+        var root = BuildSample();
+
+        Assert.Null(Find(root, "forms").Story);
+        Assert.Null(Find(root, "forms/inputs").Story);
+        Assert.Null(Find(root, "layout").Story);
+    }
+
+    [Fact]
+    public void Build_StoryIdEqualToGroupPath_AttachesToGroupNode()
+    {
+        var forms = new FakeStory("forms");
+        var root = StoryTree.Build(
+        [
+            new FakeStory("forms/inputs/text"),
+            new FakeStory("forms/button"),
+            forms,
+        ]);
+
+        var group = Find(root, "forms");
+        Assert.Same(forms, group.Story);
+        Assert.Equal(2, group.Children.Count);
+    }
+
+    [Fact]
     public void Flatten_ReturnsPreOrder()
     {
-        var root = StoryTree.Build([Story("a/b"), Story("a/c"), Story("d")]);
+        var root = BuildSample();
 
         Assert.Equal(
-            ["", "a", "a/b", "a/c", "d"],
+            [
+                "",
+                "forms",
+                "forms/inputs",
+                "forms/inputs/checkbox",
+                "forms/inputs/text",
+                "forms/button",
+                "layout",
+                "layout/grid",
+                "about",
+            ],
             root.Flatten().Select(node => node.Path));
     }
+
+    [Fact]
+    public void Build_NullCatalog_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => StoryTree.Build((IStoryCatalog)null!));
+    }
+
+    private static StoryTreeNode BuildSample() => StoryTree.Build(
+    [
+        new FakeStory("forms/inputs/text"),
+        new FakeStory("forms/inputs/checkbox"),
+        new FakeStory("forms/button"),
+        new FakeStory("layout/grid"),
+        new FakeStory("about"),
+    ]);
+
+    private static StoryTreeNode Find(StoryTreeNode root, string path) =>
+        root.Flatten().Single(node => node.Path == path);
 
     private sealed record FakeStory(string Id) : IStory
     {
