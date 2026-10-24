@@ -8,6 +8,9 @@ namespace BlazorStorybook;
 public sealed class StoryCatalog : IStoryCatalog
 {
     private readonly StorybookOptions _options;
+    private readonly object _lock = new();
+    private readonly List<IStory> _stories = [];
+    private readonly Dictionary<string, IStory> _storiesById = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Creates a catalog using the given options.</summary>
     /// <param name="options">Catalog configuration.</param>
@@ -17,7 +20,17 @@ public sealed class StoryCatalog : IStoryCatalog
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<IStory> Stories => throw new NotImplementedException();
+    /// <remarks>Each access returns a point-in-time copy, so callers can enumerate it while stories are added concurrently.</remarks>
+    public IReadOnlyList<IStory> Stories
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _stories.ToArray();
+            }
+        }
+    }
 
     /// <inheritdoc />
     public event EventHandler? Changed;
@@ -25,13 +38,33 @@ public sealed class StoryCatalog : IStoryCatalog
     /// <inheritdoc />
     public IStory? Find(string id)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(id);
+
+        lock (_lock)
+        {
+            return _storiesById.TryGetValue(id, out IStory? story) ? story : null;
+        }
     }
 
     /// <inheritdoc />
+    /// <exception cref="InvalidOperationException">A story with the same id (case-insensitive) is already registered.</exception>
     public void Add(IStory story)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(story);
+
+        lock (_lock)
+        {
+            if (_storiesById.ContainsKey(story.Id))
+            {
+                throw new InvalidOperationException($"A story with id '{story.Id}' is already registered.");
+            }
+
+            _storiesById.Add(story.Id, story);
+            _stories.Add(story);
+        }
+
+        // Raised outside the lock so handlers can safely call back into the catalog.
+        OnChanged();
     }
 
     /// <inheritdoc />

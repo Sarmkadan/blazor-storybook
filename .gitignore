@@ -35,3 +35,7 @@ __snapshots__/__diff__/
 # OS
 .DS_Store
 Thumbs.db
+bin/
+obj/
+BenchmarkDotNet.Artifacts/
+.aider*
