@@ -12,9 +12,12 @@ namespace BlazorStorybook;
 /// becomes a sub-directory; the last segment becomes the file name.
 /// </para>
 /// <para>
-/// Story id segments are split on <c>/</c> and <c>\</c> so that the layout is the same on every platform,
-/// and each segment has every <see cref="Path.GetInvalidFileNameChars"/> character replaced by <c>_</c>.
-/// Ids containing <c>..</c> are rejected.
+/// Story id segments are split on <c>/</c> and <c>\</c>. The rules are fixed rather than taken from the
+/// running platform, so the same id gives the same path everywhere: each segment is lower-cased with the
+/// invariant culture; every control character, <c>DEL</c>, and each of <c>" &lt; &gt; | : * ? \ /</c> becomes
+/// <c>_</c>; each trailing <c>.</c> or space becomes <c>_</c>; and a segment whose name before its first dot
+/// is a Windows device name (<c>con</c>, <c>prn</c>, <c>aux</c>, <c>nul</c>, <c>com1</c>-<c>com9</c>,
+/// <c>lpt1</c>-<c>lpt9</c>) is prefixed with <c>_</c>. Ids containing <c>..</c> or a <c>.</c> segment are rejected.
 /// </para>
 /// </remarks>
 public sealed class SnapshotPathResolver
@@ -102,8 +105,14 @@ public sealed class SnapshotPathResolver
             throw new ArgumentException("Story id must not contain '..'.", nameof(storyId));
         }
 
-        string[] segments = storyId
-            .Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries)
+        string[] rawSegments = storyId.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+
+        if (rawSegments.Contains("."))
+        {
+            throw new ArgumentException("Story id must not contain a '.' segment.", nameof(storyId));
+        }
+
+        string[] segments = rawSegments
             .Select(SanitizeSegment)
             .ToArray();
 
@@ -121,7 +130,39 @@ public sealed class SnapshotPathResolver
 
     private static string SanitizeSegment(string segment)
     {
-        // Each invalid file name character becomes a single underscore.
-        return string.Join('_', segment.Split(Path.GetInvalidFileNameChars()));
+        char[] chars = segment.ToLowerInvariant().ToCharArray();
+
+        for (int i = 0; i < chars.Length; i++)
+        {
+            if (chars[i] < ' ' || chars[i] == '\u007F' || "\"<>|:*?\\/".Contains(chars[i]))
+            {
+                chars[i] = '_';
+            }
+        }
+
+        // Windows silently strips trailing dots and spaces, so the whole trailing run is replaced.
+        for (int i = chars.Length - 1; i >= 0 && (chars[i] == '.' || chars[i] == ' '); i--)
+        {
+            chars[i] = '_';
+        }
+
+        string name = new(chars);
+
+        return IsReservedDeviceName(name) ? "_" + name : name;
+    }
+
+    private static bool IsReservedDeviceName(string name)
+    {
+        int dot = name.IndexOf('.');
+        string stem = dot < 0 ? name : name[..dot];
+
+        if (stem is "con" or "prn" or "aux" or "nul")
+        {
+            return true;
+        }
+
+        return stem.Length == 4
+            && (stem.StartsWith("com", StringComparison.Ordinal) || stem.StartsWith("lpt", StringComparison.Ordinal))
+            && stem[3] is >= '1' and <= '9';
     }
 }
