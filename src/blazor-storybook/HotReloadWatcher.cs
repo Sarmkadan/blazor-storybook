@@ -11,6 +11,11 @@ namespace BlazorStorybook;
 /// <para>
 /// Nothing is watched when <see cref="StorybookOptions.HotReload"/> is <see langword="false"/>.
 /// </para>
+/// <para>
+/// The catalog is notified on a thread-pool timer thread. An exception thrown by a <see cref="StoryCatalog.Changed"/>
+/// subscriber is caught instead of terminating the process: it is counted in <see cref="ErrorCount"/> and passed to
+/// <see cref="Error"/>, and an exception thrown by an <see cref="Error"/> handler is discarded.
+/// </para>
 /// </remarks>
 public sealed class HotReloadWatcher : IDisposable
 {
@@ -27,6 +32,7 @@ public sealed class HotReloadWatcher : IDisposable
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly System.Threading.Timer _timer;
     private int _triggerCount;
+    private int _errorCount;
     private bool _started;
     private bool _disposed;
 
@@ -62,6 +68,17 @@ public sealed class HotReloadWatcher : IDisposable
     /// Number of times <see cref="StoryCatalog"/> has been notified after a debounced burst of changes.
     /// </summary>
     public int TriggerCount => Volatile.Read(ref _triggerCount);
+
+    /// <summary>
+    /// Raised on the timer thread when notifying <see cref="StoryCatalog"/> fails. The argument is the exception
+    /// thrown by a <see cref="StoryCatalog.Changed"/> subscriber. Exceptions thrown by this handler are discarded.
+    /// </summary>
+    public event EventHandler<Exception>? Error;
+
+    /// <summary>
+    /// Number of failed catalog notifications caught by the watcher. Counted whether or not <see cref="Error"/> has a subscriber.
+    /// </summary>
+    public int ErrorCount => Volatile.Read(ref _errorCount);
 
     /// <summary>
     /// Starts watching the given directories. Directories that do not exist are skipped.
@@ -213,8 +230,24 @@ public sealed class HotReloadWatcher : IDisposable
             Interlocked.Increment(ref _triggerCount);
         }
 
-        // Raised outside the lock so catalog handlers can safely call back into the watcher.
-        _catalog.OnChanged();
+        try
+        {
+            // Raised outside the lock so catalog handlers can safely call back into the watcher.
+            _catalog.OnChanged();
+        }
+        catch (Exception ex)
+        {
+            Interlocked.Increment(ref _errorCount);
+
+            try
+            {
+                Error?.Invoke(this, ex);
+            }
+            catch (Exception)
+            {
+                // A faulty error handler must not take down the process.
+            }
+        }
     }
 
     /// <summary>
