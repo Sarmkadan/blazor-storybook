@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace BlazorStorybook;
@@ -9,7 +10,7 @@ namespace BlazorStorybook;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each call creates and disposes its own <see cref="HtmlRenderer"/>, so renders do not share component state.
+/// Each call renders inside its own DI scope, which is disposed when the call completes, so scoped services are not shared between renders.
 /// The component is rendered on the renderer's dispatcher, as the Blazor renderer requires.
 /// </para>
 /// <para>
@@ -44,15 +45,21 @@ public sealed class StaticStoryRenderer : IStoryRenderer
         ArgumentNullException.ThrowIfNull(story);
         cancellationToken.ThrowIfCancellationRequested();
 
+        if (!typeof(IComponent).IsAssignableFrom(story.ComponentType))
+        {
+            throw new ArgumentException($"Story '{story.Id}' has component type '{story.ComponentType.FullName}', which does not implement IComponent.", nameof(story));
+        }
+
         var parameters = new Dictionary<string, object?>(story.Parameters, StringComparer.Ordinal);
 
-        await using var renderer = new HtmlRenderer(_services, _loggerFactory);
+        await using AsyncServiceScope scope = _services.CreateAsyncScope();
+        await using var renderer = new HtmlRenderer(scope.ServiceProvider, _loggerFactory);
 
         return await renderer.Dispatcher.InvokeAsync(async () =>
         {
             var root = await renderer.RenderComponentAsync(story.ComponentType, ParameterView.FromDictionary(parameters));
             return root.ToHtmlString();
-        });
+        }).WaitAsync(cancellationToken);
     }
 
     /// <inheritdoc />
