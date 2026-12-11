@@ -53,20 +53,26 @@ public sealed class StorybookOptionsValidator : IValidateOptions<StorybookOption
                 errors.Add("BasePath must start with '/'.");
             }
 
-            if (options.BasePath.IndexOfAny([' ', '\t', '\n', '\r']) >= 0)
+            if (options.BasePath.Any(char.IsWhiteSpace))
             {
                 errors.Add("BasePath must not contain whitespace.");
+            }
+
+            // Story URLs are split on '?' and '#', so a BasePath containing them can never match.
+            if (options.BasePath.IndexOfAny(['?', '#']) >= 0)
+            {
+                errors.Add("BasePath must not contain '?' or '#'.");
             }
         }
 
         // Title: non-empty.
-        if (string.IsNullOrEmpty(options.Title))
+        if (string.IsNullOrWhiteSpace(options.Title))
         {
             errors.Add("Title must not be empty.");
         }
 
-        // DiffThreshold: [0, 1].
-        if (options.DiffThreshold < 0 || options.DiffThreshold > 1)
+        // DiffThreshold: [0, 1] (NaN fails every comparison, so it is rejected explicitly).
+        if (double.IsNaN(options.DiffThreshold) || options.DiffThreshold < 0 || options.DiffThreshold > 1)
         {
             errors.Add("DiffThreshold must be between 0 and 1 (inclusive).");
         }
@@ -83,12 +89,31 @@ public sealed class StorybookOptionsValidator : IValidateOptions<StorybookOption
             errors.Add("DiffOutputDirectory must not be empty.");
         }
 
-        // BaselineDirectory and DiffOutputDirectory must differ.
+        // BaselineDirectory and DiffOutputDirectory must differ and must not nest the baseline inside the diff output.
         if (!string.IsNullOrEmpty(options.BaselineDirectory)
-            && !string.IsNullOrEmpty(options.DiffOutputDirectory)
-            && string.Equals(options.BaselineDirectory, options.DiffOutputDirectory, StringComparison.Ordinal))
+            && !string.IsNullOrEmpty(options.DiffOutputDirectory))
         {
-            errors.Add("BaselineDirectory and DiffOutputDirectory must not be equal.");
+            var baseline = TryGetNormalizedDirectory(options.BaselineDirectory, "BaselineDirectory", errors);
+            var diff = TryGetNormalizedDirectory(options.DiffOutputDirectory, "DiffOutputDirectory", errors);
+
+            if (baseline is not null && diff is not null)
+            {
+                var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+                if (string.Equals(baseline, diff, comparison))
+                {
+                    errors.Add("BaselineDirectory and DiffOutputDirectory must not be equal.");
+                }
+                else
+                {
+                    var diffPrefix = Path.EndsInDirectorySeparator(diff) ? diff : diff + Path.DirectorySeparatorChar;
+
+                    if (baseline.StartsWith(diffPrefix, comparison))
+                    {
+                        errors.Add("BaselineDirectory must not be inside DiffOutputDirectory.");
+                    }
+                }
+            }
         }
 
         // Viewports: non-empty, all Width/Height > 0, DeviceScaleFactor > 0.
@@ -120,5 +145,18 @@ public sealed class StorybookOptionsValidator : IValidateOptions<StorybookOption
         }
 
         return errors;
+    }
+
+    private static string? TryGetNormalizedDirectory(string path, string name, List<string> errors)
+    {
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            errors.Add($"{name} is not a valid path.");
+            return null;
+        }
     }
 }

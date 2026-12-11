@@ -91,6 +91,92 @@ public sealed class StorybookOptionsValidatorTests
     }
 
     [Fact]
+    public void DiffThreshold_NaN_Fails()
+    {
+        var options = new StorybookOptions { DiffThreshold = double.NaN };
+        var errors = StorybookOptionsValidator.GetErrors(options);
+        Assert.Contains(errors, e => e.Contains("DiffThreshold"));
+    }
+
+    [Theory]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void DiffThreshold_Infinity_Fails(double threshold)
+    {
+        var options = new StorybookOptions { DiffThreshold = threshold };
+        var errors = StorybookOptionsValidator.GetErrors(options);
+        Assert.Contains(errors, e => e.Contains("DiffThreshold"));
+    }
+
+    [Theory]
+    [InlineData("snap", "snap/")]
+    [InlineData("snap", "./snap")]
+    [InlineData("a/../snap", "snap")]
+    public void BaselineAndDiffOutput_EquivalentPaths_Fail(string baseline, string diff)
+    {
+        var options = new StorybookOptions { BaselineDirectory = baseline, DiffOutputDirectory = diff };
+        var errors = StorybookOptionsValidator.GetErrors(options);
+        Assert.Contains("BaselineDirectory and DiffOutputDirectory must not be equal.", errors);
+    }
+
+    [Fact]
+    public void Baseline_InsideDiffOutput_Fails()
+    {
+        var options = new StorybookOptions { BaselineDirectory = "out/diff/base", DiffOutputDirectory = "out/diff" };
+        var errors = StorybookOptionsValidator.GetErrors(options);
+        Assert.Contains("BaselineDirectory must not be inside DiffOutputDirectory.", errors);
+    }
+
+    [Fact]
+    public void DiffOutput_InsideBaseline_Passes()
+    {
+        var errors = StorybookOptionsValidator.GetErrors(new StorybookOptions());
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void DiffOutput_InsideBaselineSubdirectory_Passes()
+    {
+        var options = new StorybookOptions { BaselineDirectory = "snap", DiffOutputDirectory = "snap/diff" };
+        var errors = StorybookOptionsValidator.GetErrors(options);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void Directories_SiblingWithCommonPrefix_Pass()
+    {
+        var options = new StorybookOptions { BaselineDirectory = "snap", DiffOutputDirectory = "snap-diff" };
+        var errors = StorybookOptionsValidator.GetErrors(options);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void Title_Whitespace_Fails()
+    {
+        var options = new StorybookOptions { Title = "   " };
+        var errors = StorybookOptionsValidator.GetErrors(options);
+        Assert.Contains("Title must not be empty.", errors);
+    }
+
+    [Theory]
+    [InlineData("/sb?x")]
+    [InlineData("/sb#x")]
+    public void BasePath_QueryOrFragmentChars_Fail(string basePath)
+    {
+        var options = new StorybookOptions { BasePath = basePath };
+        var errors = StorybookOptionsValidator.GetErrors(options);
+        Assert.Contains("BasePath must not contain '?' or '#'.", errors);
+    }
+
+    [Fact]
+    public void BasePath_NonBreakingSpace_Fails()
+    {
+        var options = new StorybookOptions { BasePath = "/sb x" };
+        var errors = StorybookOptionsValidator.GetErrors(options);
+        Assert.Contains("BasePath must not contain whitespace.", errors);
+    }
+
+    [Fact]
     public void BaselineDirectory_Empty_Fails()
     {
         var options = new StorybookOptions { BaselineDirectory = "" };
