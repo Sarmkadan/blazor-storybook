@@ -71,6 +71,27 @@ public sealed class StoryIdTests
         Assert.False(StoryId.IsValid(id));
     }
 
+    // Non-ASCII characters are rejected before lower-casing; several of these lower-case to ASCII letters
+    // (U+212A KELVIN SIGN -> 'k', U+0130 -> 'i' in invariant culture).
+    [Theory]
+    [InlineData("buttons/Key")]
+    [InlineData("İd")]
+    [InlineData("café")]
+    [InlineData("ａbc")]
+    [InlineData("a/б")]
+    public void IsValid_NonAsciiCharacters_ReturnsFalse(string id)
+    {
+        Assert.False(StoryId.IsValid(id));
+    }
+
+    [Theory]
+    [InlineData("Buttons/Primary")]
+    [InlineData("KEY")]
+    public void IsValid_AsciiUpperCase_StillTrue(string id)
+    {
+        Assert.True(StoryId.IsValid(id));
+    }
+
     [Theory]
     [InlineData("a/b/c", 3)]
     [InlineData("buttons", 1)]

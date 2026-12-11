@@ -36,9 +36,18 @@ public static partial class StoryId
     /// <see langword="true"/> when the normalized id is non-empty and every segment matches
     /// <c>^[a-z0-9][a-z0-9_-]*$</c>; otherwise <see langword="false"/>.
     /// </returns>
+    /// <remarks>
+    /// Any non-ASCII character makes the id invalid, even when lower-casing would map it to an ASCII letter
+    /// (for example U+212A KELVIN SIGN lower-cases to <c>k</c>). Only ASCII upper-case letters are accepted.
+    /// </remarks>
     public static bool IsValid(string? id)
     {
         if (string.IsNullOrWhiteSpace(id))
+        {
+            return false;
+        }
+
+        if (!System.Text.Ascii.IsValid(id.AsSpan().Trim()))
         {
             return false;
         }

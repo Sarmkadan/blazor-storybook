@@ -52,6 +52,12 @@ public sealed class StoryUrlTests
     }
 
     [Fact]
+    public void ForStory_KelvinSignId_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => Create().ForStory("buttons/Key"));
+    }
+
+    [Fact]
     public void ForStory_NullId_Throws()
     {
         Assert.Throws<ArgumentNullException>(() => Create().ForStory(null!));
@@ -158,6 +164,16 @@ public sealed class StoryUrlTests
     public void TryParse_InvalidInput_ReturnsFalse(string pathAndQuery)
     {
         bool parsed = Create().TryParse(pathAndQuery, out string? storyId, out Viewport? viewport);
+
+        Assert.False(parsed);
+        Assert.Null(storyId);
+        Assert.Null(viewport);
+    }
+
+    [Fact]
+    public void TryParse_PercentEncodedKelvinSign_ReturnsFalse()
+    {
+        bool parsed = Create().TryParse("/storybook/story/buttons/%E2%84%AAey", out string? storyId, out Viewport? viewport);
 
         Assert.False(parsed);
         Assert.Null(storyId);
