@@ -117,6 +117,86 @@ public sealed class FileBaselineStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task WriteAsync_ConcurrentWritersSameStory_AllSucceedAndFileIsOneCompletePayload()
+    {
+        const int writers = 32;
+        const int size = 64 * 1024;
+        byte[][] payloads = Enumerable.Range(0, writers)
+            .Select(i => Enumerable.Repeat((byte)i, size).ToArray())
+            .ToArray();
+
+        Task[] tasks = payloads
+            .Select(p => Task.Run(() => _store.WriteAsync("buttons/primary", Viewport.Desktop, p)))
+            .ToArray();
+        await Task.WhenAll(tasks);
+
+        byte[]? bytes = await _store.ReadAsync("buttons/primary", Viewport.Desktop);
+        Assert.NotNull(bytes);
+        Assert.Equal(size, bytes.Length);
+        byte first = bytes[0];
+        Assert.InRange(first, (byte)0, (byte)(writers - 1));
+        Assert.All(bytes, b => Assert.Equal(first, b));
+    }
+
+    [Fact]
+    public async Task WriteAsync_ConcurrentWriters_LeaveNoTempFiles()
+    {
+        Task[] tasks = Enumerable.Range(0, 32)
+            .Select(i => Task.Run(() => _store.WriteAsync("buttons/primary", Viewport.Desktop, Enumerable.Repeat((byte)i, 4096).ToArray())))
+            .ToArray();
+        await Task.WhenAll(tasks);
+
+        Assert.Empty(Directory.EnumerateFiles(_root, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task WriteAsync_Cancelled_LeavesNoTempFileAndKeepsExistingBaseline()
+    {
+        byte[] existing = [4, 5, 6];
+        await _store.WriteAsync("buttons/primary", Viewport.Desktop, existing);
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => _store.WriteAsync("buttons/primary", Viewport.Desktop, Png, cts.Token));
+
+        Assert.Equal(existing, await _store.ReadAsync("buttons/primary", Viewport.Desktop));
+        Assert.Empty(Directory.EnumerateFiles(_root, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task WriteAsync_StaleLegacyTempFile_DoesNotBreakWrite()
+    {
+        string baseline = Path.Combine(_root, "baselines", "buttons", "primary.1280x720@1x.png");
+        Directory.CreateDirectory(Path.GetDirectoryName(baseline)!);
+        await File.WriteAllBytesAsync(baseline + ".tmp", [0xFF, 0xFE, 0xFD]);
+
+        await _store.WriteAsync("buttons/primary", Viewport.Desktop, Png);
+
+        Assert.Equal(Png, await _store.ReadAsync("buttons/primary", Viewport.Desktop));
+    }
+
+    [Fact]
+    public async Task WriteDiffAsync_ConcurrentWriters_AllSucceed()
+    {
+        const int writers = 16;
+        const int size = 64 * 1024;
+
+        Task<string>[] tasks = Enumerable.Range(0, writers)
+            .Select(i => Task.Run(() => _store.WriteDiffAsync("buttons/primary", Viewport.Desktop, Enumerable.Repeat((byte)i, size).ToArray())))
+            .ToArray();
+        string[] paths = await Task.WhenAll(tasks);
+
+        Assert.All(paths, p => Assert.Equal(paths[0], p));
+        byte[] bytes = await File.ReadAllBytesAsync(paths[0]);
+        Assert.Equal(size, bytes.Length);
+        byte first = bytes[0];
+        Assert.InRange(first, (byte)0, (byte)(writers - 1));
+        Assert.All(bytes, b => Assert.Equal(first, b));
+    }
+
+    [Fact]
     public void Exists_InvalidStoryId_Throws()
     {
         Assert.Throws<ArgumentException>(() => _store.Exists("../escape", Viewport.Desktop));

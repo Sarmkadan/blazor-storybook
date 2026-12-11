@@ -9,13 +9,18 @@ namespace BlazorStorybook;
 /// and <see cref="StorybookOptions.DiffOutputDirectory"/>. Parent directories are created on write.
 /// </para>
 /// <para>
-/// Writes are atomic: the bytes go to <c>{path}.tmp</c> first, which is then moved over the target. A reader
+/// Writes are atomic: the bytes go to <c>{path}.{guid}.tmp</c> first, which is then moved over the target. A reader
 /// never observes a partially written file, and a failed write leaves any existing file untouched.
+/// </para>
+/// <para>
+/// Concurrent writers to the same path are safe: each write uses its own temp file, and the last completed write wins.
 /// </para>
 /// </remarks>
 public sealed class FileBaselineStore : IBaselineStore
 {
     private const string TempSuffix = ".tmp";
+    private const int MoveRetries = 3;
+    private static readonly TimeSpan MoveRetryDelay = TimeSpan.FromMilliseconds(20);
 
     private readonly SnapshotPathResolver _paths;
 
@@ -74,13 +79,13 @@ public sealed class FileBaselineStore : IBaselineStore
             Directory.CreateDirectory(directory);
         }
 
-        string tempPath = path + TempSuffix;
+        string tempPath = $"{path}.{Guid.NewGuid():N}{TempSuffix}";
 
         try
         {
             await using (var stream = new FileStream(
                 tempPath,
-                FileMode.Create,
+                FileMode.CreateNew,
                 FileAccess.Write,
                 FileShare.None,
                 bufferSize: 81920,
@@ -90,12 +95,29 @@ public sealed class FileBaselineStore : IBaselineStore
                 await stream.FlushAsync(ct);
             }
 
-            File.Move(tempPath, path, overwrite: true);
+            await MoveWithRetryAsync(tempPath, path, ct);
         }
         catch
         {
             TryDelete(tempPath);
             throw;
+        }
+    }
+
+    private static async Task MoveWithRetryAsync(string source, string destination, CancellationToken ct)
+    {
+        for (int retry = 0; ; retry++)
+        {
+            try
+            {
+                File.Move(source, destination, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && retry < MoveRetries)
+            {
+                // A concurrent replace of the same target can hold the destination briefly on Windows.
+                await Task.Delay(MoveRetryDelay, ct);
+            }
         }
     }
 
