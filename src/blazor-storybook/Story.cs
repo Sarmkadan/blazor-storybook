@@ -4,7 +4,8 @@ namespace BlazorStorybook;
 /// Default immutable <see cref="IStory"/> implementation.
 /// </summary>
 /// <remarks>
-/// The id is normalized to lower-case (invariant culture) with surrounding slashes removed.
+/// The id is normalized with <see cref="StoryId.Normalize(string)"/>: surrounding whitespace is trimmed, repeated slashes are collapsed,
+/// surrounding slashes are removed, and the result is lower-cased (invariant culture).
 /// Parameters and tags are copied on construction, so later changes to the source collections do not affect the story.
 /// </remarks>
 public sealed record Story : IStory
@@ -15,7 +16,7 @@ public sealed record Story : IStory
     /// <summary>
     /// Creates a story.
     /// </summary>
-    /// <param name="id">Unique identifier of the story. Normalized to lower-case; surrounding slashes are trimmed.</param>
+    /// <param name="id">Unique identifier of the story. Normalized with <see cref="StoryId.Normalize(string)"/>: whitespace and surrounding slashes are trimmed, repeated slashes are collapsed, and the result is lower-cased.</param>
     /// <param name="title">Human-readable title shown in the catalog sidebar.</param>
     /// <param name="componentType">The Blazor component type this story renders.</param>
     /// <param name="parameters">Parameters passed to the component; <see langword="null"/> means none.</param>
@@ -41,7 +42,7 @@ public sealed record Story : IStory
 
         ArgumentNullException.ThrowIfNull(componentType);
 
-        string normalizedId = id.ToLowerInvariant().Trim('/');
+        string normalizedId = StoryId.Normalize(id);
         if (normalizedId.Length == 0)
         {
             throw new ArgumentException("Story id must contain more than slashes.", nameof(id));
