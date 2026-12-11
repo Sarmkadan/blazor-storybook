@@ -29,16 +29,25 @@ public sealed record StoryFilter
     public IReadOnlyCollection<string>? Tags { get; init; }
 
     /// <summary>
-    /// Gets the id prefix a story must start with, compared case-insensitively.
+    /// Gets the group path a story must belong to, compared case-insensitively by whole path segments.
+    /// <c>buttons</c> matches <c>buttons</c> and <c>buttons/primary</c> but not <c>buttons-legacy/old</c>,
+    /// and a partial segment such as <c>but</c> matches nothing. Use <see cref="Text"/> for free-text matching.
     /// </summary>
     /// <remarks>
-    /// Leading and trailing <c>/</c> characters (and surrounding whitespace) are removed on assignment,
-    /// so <c>buttons/</c> is stored as <c>buttons</c>. A prefix that is empty after normalization means no constraint.
+    /// Surrounding whitespace, leading and trailing <c>/</c> characters and repeated <c>/</c> separators are removed
+    /// on assignment, so <c>buttons/</c> is stored as <c>buttons</c> and <c>forms//inputs</c> as <c>forms/inputs</c>.
+    /// The stored casing is kept. A prefix that is empty after normalization means no constraint.
     /// </remarks>
     public string? IdPrefix
     {
         get => _idPrefix;
-        init => _idPrefix = value?.Trim().Trim('/');
+        init
+        {
+            string? trimmed = value?.Trim().Trim('/');
+            _idPrefix = trimmed is null
+                ? null
+                : string.Join('/', trimmed.Split('/', StringSplitOptions.RemoveEmptyEntries));
+        }
     }
 
     /// <summary>
@@ -77,9 +86,17 @@ public sealed record StoryFilter
             return false;
         }
 
-        if (!string.IsNullOrEmpty(IdPrefix) && !story.Id.StartsWith(IdPrefix, StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrEmpty(IdPrefix))
         {
-            return false;
+            ReadOnlySpan<char> id = story.Id.AsSpan().Trim('/');
+            ReadOnlySpan<char> prefix = IdPrefix.AsSpan();
+            bool withinGroup = id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && (id.Length == prefix.Length || id[prefix.Length] == '/');
+
+            if (!withinGroup)
+            {
+                return false;
+            }
         }
 
         return ComponentType is null || story.ComponentType == ComponentType;

@@ -99,6 +99,99 @@ public sealed class StoryFilterTests
     }
 
     [Fact]
+    public void IdPrefix_MatchesWholeSegmentsOnly()
+    {
+        IStory primary = Story("buttons/primary");
+        IStory legacy = Story("buttons-legacy/old");
+        IStory set = Story("buttonset/a");
+        IStory[] stories = [primary, legacy, set];
+
+        Assert.Equal([primary], new StoryFilter { IdPrefix = "buttons" }.Apply(stories));
+    }
+
+    [Fact]
+    public void IdPrefix_PartialSegment_DoesNotMatch()
+    {
+        IStory text = Story("forms/inputs/text");
+        IStory inline = Story("forms/inline/x");
+        IStory[] stories = [text, inline];
+
+        Assert.Empty(new StoryFilter { IdPrefix = "but" }.Apply(stories));
+        Assert.Empty(new StoryFilter { IdPrefix = "forms/in" }.Apply(stories));
+    }
+
+    [Fact]
+    public void IdPrefix_EqualToStoryId_Matches()
+    {
+        IStory primary = Story("buttons/primary");
+        IStory large = Story("buttons/primary-large");
+        IStory[] stories = [primary, large];
+
+        Assert.Equal([primary], new StoryFilter { IdPrefix = "buttons/primary" }.Apply(stories));
+    }
+
+    [Fact]
+    public void IdPrefix_NestedGroup_Matches()
+    {
+        IStory text = Story("forms/inputs/text");
+        IStory checkbox = Story("forms/inputs/checkbox");
+        IStory button = Story("forms/button");
+        IStory[] stories = [text, checkbox, button];
+
+        Assert.Equal([text, checkbox], new StoryFilter { IdPrefix = "forms/inputs" }.Apply(stories));
+    }
+
+    [Fact]
+    public void IdPrefix_IsCaseInsensitive()
+    {
+        IStory text = Story("forms/inputs/text");
+        IStory[] stories = [text, Story("forms/button")];
+
+        Assert.Equal([text], new StoryFilter { IdPrefix = "FORMS/Inputs" }.Apply(stories));
+    }
+
+    [Fact]
+    public void IdPrefix_RepeatedSlashes_AreCollapsed()
+    {
+        IStory text = Story("forms/inputs/text");
+        var filter = new StoryFilter { IdPrefix = "forms//inputs/" };
+
+        Assert.Equal("forms/inputs", filter.IdPrefix);
+        Assert.Equal([text], filter.Apply([text, Story("forms/button")]));
+    }
+
+    [Fact]
+    public void IdPrefix_OnlySlashesOrWhitespace_MeansNoConstraint()
+    {
+        var filter = new StoryFilter { IdPrefix = " // " };
+
+        Assert.True(filter.IsEmpty);
+        Assert.Equal(All, filter.Apply(All));
+    }
+
+    [Fact]
+    public void IdPrefix_WorksWithStoryTreeGroupPath()
+    {
+        IStory[] stories =
+        [
+            Story("buttons/primary"),
+            Story("buttons/large"),
+            Story("buttons-legacy/old"),
+            Story("cards/basic"),
+        ];
+
+        StoryTreeNode group = StoryTree.Build(stories).Flatten().Single(node => node.Path == "buttons");
+        IStory[] expected = group.Flatten().Where(node => node.Story is not null).Select(node => node.Story!)
+            .OrderBy(story => story.Id, StringComparer.Ordinal).ToArray();
+        IStory[] actual = new StoryFilter { IdPrefix = group.Path }.Apply(stories)
+            .OrderBy(story => story.Id, StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(expected, actual);
+    }
+
+    private static IStory Story(string id) => new Story(id, id, typeof(object));
+
+    [Fact]
     public void ComponentType_ExactMatchOnly()
     {
         Assert.Equal([Large], new StoryFilter { ComponentType = typeof(int) }.Apply(All));
