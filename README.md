@@ -78,7 +78,7 @@ IStory story = new Story("buttons/danger", "Danger button", typeof(MyButton), pa
 Registering a story:
 
 - **Explicitly:** `catalog.Add(story);` registers one story. It throws `InvalidOperationException` if the id is already registered.
-- **By discovery:** `catalog.Discover(assembly);` finds classes that implement `IStory`: non-abstract, non-generic, with a parameterless constructor, and public or internal. Stories built with `StoryBuilder` or `Story` are not found this way; register them with `Add`. Discovery skips ids that are already registered and returns the number of stories it added.
+- **By discovery:** `catalog.Discover(assembly);` finds classes that implement `IStory`: non-abstract, non-generic, with a parameterless constructor, and public or internal. Stories built with `StoryBuilder` or `Story` are not found this way; register them with `Add`. Discovery skips ids that are already registered and returns the number of stories it added. Types that throw from their constructor, report a blank `Id`, or report a null `ComponentType` are skipped and listed in `catalog.DiscoveryErrors` from the latest call.
 
 Id rules (`StoryId.IsValid` checks them):
 
