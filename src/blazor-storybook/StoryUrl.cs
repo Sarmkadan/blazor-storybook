@@ -20,6 +20,21 @@ namespace BlazorStorybook;
 /// </remarks>
 public sealed class StoryUrl
 {
+    /// <summary>
+    /// The largest <c>w</c> or <c>h</c> value, in CSS pixels, that <see cref="TryParse"/> accepts from a URL.
+    /// </summary>
+    public const int MaxViewportDimension = 16384;
+
+    /// <summary>
+    /// The smallest <c>dpr</c> value that <see cref="TryParse"/> accepts from a URL.
+    /// </summary>
+    public const double MinDeviceScaleFactor = 0.1;
+
+    /// <summary>
+    /// The largest <c>dpr</c> value that <see cref="TryParse"/> accepts from a URL.
+    /// </summary>
+    public const double MaxDeviceScaleFactor = 8.0;
+
     private const string StorySegment = "/story/";
 
     private readonly string _indexPath;
@@ -104,6 +119,12 @@ public sealed class StoryUrl
     /// <see langword="true"/> when <paramref name="pathAndQuery"/> is a story URL under <see cref="StorybookOptions.BasePath"/>
     /// with a valid id and, if present, a valid viewport; otherwise <see langword="false"/>. The index URL is not a story URL and returns <see langword="false"/>.
     /// </returns>
+    /// <remarks>
+    /// Viewports from the query are bounded so that a URL cannot request an unbounded screenshot: <c>w</c> and <c>h</c> must be
+    /// integers from 1 to <see cref="MaxViewportDimension"/>, and <c>dpr</c> must be from <see cref="MinDeviceScaleFactor"/>
+    /// to <see cref="MaxDeviceScaleFactor"/> inclusive. Out-of-range values make the method return <see langword="false"/>.
+    /// These limits apply only to parsing; <see cref="ForStory"/> and <see cref="Viewport"/> do not enforce them.
+    /// </remarks>
     public bool TryParse(string pathAndQuery, out string? storyId, out Viewport? viewport)
     {
         storyId = null;
@@ -181,12 +202,12 @@ public sealed class StoryUrl
             return false;
         }
 
-        if (!int.TryParse(width, NumberStyles.None, CultureInfo.InvariantCulture, out int w) || w <= 0)
+        if (!int.TryParse(width, NumberStyles.None, CultureInfo.InvariantCulture, out int w) || w <= 0 || w > MaxViewportDimension)
         {
             return false;
         }
 
-        if (!int.TryParse(height, NumberStyles.None, CultureInfo.InvariantCulture, out int h) || h <= 0)
+        if (!int.TryParse(height, NumberStyles.None, CultureInfo.InvariantCulture, out int h) || h <= 0 || h > MaxViewportDimension)
         {
             return false;
         }
@@ -194,7 +215,9 @@ public sealed class StoryUrl
         double dpr = 1.0;
 
         if (scale is not null
-            && (!double.TryParse(scale, NumberStyles.Float, CultureInfo.InvariantCulture, out dpr) || dpr <= 0 || !double.IsFinite(dpr)))
+            && (!double.TryParse(scale, NumberStyles.Float, CultureInfo.InvariantCulture, out dpr)
+                || dpr < MinDeviceScaleFactor
+                || dpr > MaxDeviceScaleFactor))
         {
             return false;
         }

@@ -149,6 +149,51 @@ public sealed class StoryUrlTests
     }
 
     [Theory]
+    [InlineData("/storybook/story/button?w=16385&h=720")]
+    [InlineData("/storybook/story/button?w=1280&h=16385")]
+    [InlineData("/storybook/story/button?w=2147483647&h=2147483647")]
+    [InlineData("/storybook/story/button?w=1280&h=720&dpr=8.01")]
+    [InlineData("/storybook/story/button?w=1280&h=720&dpr=0.09")]
+    [InlineData("/storybook/story/button?w=1280&h=720&dpr=1e-320")]
+    [InlineData("/storybook/story/button?w=1280&h=720&dpr=1e300")]
+    public void TryParse_ViewportOutOfBounds_ReturnsFalse(string pathAndQuery)
+    {
+        bool parsed = Create().TryParse(pathAndQuery, out string? storyId, out Viewport? viewport);
+
+        Assert.False(parsed);
+        Assert.Null(storyId);
+        Assert.Null(viewport);
+    }
+
+    [Fact]
+    public void TryParse_ViewportAtMaxDimension_Succeeds()
+    {
+        bool parsed = Create().TryParse("/storybook/story/button?w=16384&h=16384", out _, out Viewport? viewport);
+
+        Assert.True(parsed);
+        Assert.Equal(new Viewport(16384, 16384, 1.0), viewport);
+    }
+
+    [Theory]
+    [InlineData("8", 8.0)]
+    [InlineData("0.1", 0.1)]
+    public void TryParse_ScaleAtBounds_Succeeds(string dpr, double expected)
+    {
+        bool parsed = Create().TryParse($"/storybook/story/button?w=1&h=1&dpr={dpr}", out _, out Viewport? viewport);
+
+        Assert.True(parsed);
+        Assert.Equal(expected, viewport!.Value.DeviceScaleFactor);
+    }
+
+    [Fact]
+    public void ForStory_LargeViewport_StillFormats()
+    {
+        string url = Create().ForStory("button", new Viewport(20000, 100));
+
+        Assert.EndsWith("?w=20000&h=100", url, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("/storybook")]
     [InlineData("/storybook/")]
     [InlineData("/storybook/story")]
