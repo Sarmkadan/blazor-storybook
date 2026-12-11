@@ -216,8 +216,7 @@ public sealed class StoryUrl
 
         if (scale is not null
             && (!double.TryParse(scale, NumberStyles.Float, CultureInfo.InvariantCulture, out dpr)
-                || dpr < MinDeviceScaleFactor
-                || dpr > MaxDeviceScaleFactor))
+                || !(dpr >= MinDeviceScaleFactor && dpr <= MaxDeviceScaleFactor)))
         {
             return false;
         }
