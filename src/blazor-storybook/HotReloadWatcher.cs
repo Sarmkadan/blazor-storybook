@@ -31,6 +31,9 @@ public sealed class HotReloadWatcher : IDisposable
     private readonly object _lock = new();
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly System.Threading.Timer _timer;
+
+    /// <summary>Snapshot of <see cref="StorybookOptions.HotReloadIgnoredDirectories"/> taken by <see cref="Start"/>.</summary>
+    private HashSet<string> _ignoredDirectories = new(StringComparer.OrdinalIgnoreCase);
     private int _triggerCount;
     private int _errorCount;
     private bool _started;
@@ -59,8 +62,10 @@ public sealed class HotReloadWatcher : IDisposable
     }
 
     /// <summary>
-    /// Raised for every file event (changed, created, deleted or renamed) in a watched directory.
-    /// The argument is the full path of the affected file. Raised immediately, without debouncing.
+    /// Raised for every file event (changed, created, deleted or renamed) in a watched directory, except events for files
+    /// inside a directory named in <see cref="StorybookOptions.HotReloadIgnoredDirectories"/>. Those events neither
+    /// raise this event nor restart the debounce timer. The argument is the full path of the affected file.
+    /// Raised immediately, without debouncing.
     /// </summary>
     public event EventHandler<string>? FileChanged;
 
@@ -82,11 +87,13 @@ public sealed class HotReloadWatcher : IDisposable
 
     /// <summary>
     /// Starts watching the given directories. Directories that do not exist are skipped.
-    /// Subdirectories are included, and only <c>*.razor</c>, <c>*.cs</c> and <c>*.css</c> files are reported.
+    /// Subdirectories are included, except those named in <see cref="StorybookOptions.HotReloadIgnoredDirectories"/>,
+    /// and only <c>*.razor</c>, <c>*.cs</c> and <c>*.css</c> files are reported.
     /// </summary>
     /// <remarks>
     /// When <see cref="StorybookOptions.HotReload"/> is <see langword="false"/> this method does nothing
     /// except record that it was called, so a second call still throws.
+    /// The ignored directory list is copied here: later changes to it do not affect this watcher.
     /// </remarks>
     /// <param name="directories">Directories to watch.</param>
     /// <exception cref="ArgumentNullException"><paramref name="directories"/> or one of its elements is <see langword="null"/>.</exception>
@@ -118,6 +125,8 @@ public sealed class HotReloadWatcher : IDisposable
             {
                 return;
             }
+
+            _ignoredDirectories = new HashSet<string>(_options.HotReloadIgnoredDirectories, StringComparer.OrdinalIgnoreCase);
 
             try
             {
@@ -183,7 +192,7 @@ public sealed class HotReloadWatcher : IDisposable
     /// <param name="e">The event arguments.</param>
     private void OnFileSystemEvent(object sender, FileSystemEventArgs e)
     {
-        OnFileEvent(e.FullPath);
+        OnFileEvent(((FileSystemWatcher)sender).Path, e.FullPath);
     }
 
     /// <summary>Handles rename events, reporting the new path.</summary>
@@ -191,15 +200,26 @@ public sealed class HotReloadWatcher : IDisposable
     /// <param name="e">The event arguments.</param>
     private void OnRenamed(object sender, RenamedEventArgs e)
     {
-        OnFileEvent(e.FullPath);
+        OnFileEvent(((FileSystemWatcher)sender).Path, e.FullPath);
     }
 
     /// <summary>
-    /// Restarts the debounce timer and raises <see cref="FileChanged"/>. Events arriving after disposal are ignored.
+    /// Restarts the debounce timer and raises <see cref="FileChanged"/>. Files inside an ignored directory below
+    /// <paramref name="root"/> are dropped without effect. Events arriving after disposal are ignored.
     /// </summary>
+    /// <param name="root">The watched directory that raised the event.</param>
     /// <param name="path">The full path of the affected file.</param>
-    private void OnFileEvent(string path)
+    private void OnFileEvent(string root, string path)
     {
+        // Only segments between the root and the file name count, so a root that itself lies under "obj" still works.
+        string relative = Path.GetRelativePath(root, path);
+        string[] segments = relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+
+        if (segments.SkipLast(1).Any(segment => _ignoredDirectories.Contains(segment)))
+        {
+            return;
+        }
+
         lock (_lock)
         {
             if (_disposed)

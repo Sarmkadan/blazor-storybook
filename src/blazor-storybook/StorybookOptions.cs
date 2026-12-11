@@ -31,4 +31,13 @@ public sealed class StorybookOptions
 
     /// <summary>Assemblies to scan for stories. Empty means "the entry assembly".</summary>
     public IList<System.Reflection.Assembly> StoryAssemblies { get; } = new List<System.Reflection.Assembly>();
+
+    /// <summary>
+    /// Directory names whose file changes are not reported by hot reload. Compared case-insensitively. A name matches
+    /// any directory segment below a watched root, so <c>obj</c> ignores <c>obj/Debug/x.g.cs</c> but not a root
+    /// located inside an <c>obj</c> directory. Glob patterns are not supported. Changes made after
+    /// <see cref="HotReloadWatcher.Start"/> is called have no effect. Empty means nothing is ignored.
+    /// Default: <c>bin</c>, <c>obj</c>, <c>.git</c>, <c>.vs</c>, <c>.idea</c>, <c>node_modules</c>.
+    /// </summary>
+    public IList<string> HotReloadIgnoredDirectories { get; } = new List<string> { "bin", "obj", ".git", ".vs", ".idea", "node_modules" };
 }
