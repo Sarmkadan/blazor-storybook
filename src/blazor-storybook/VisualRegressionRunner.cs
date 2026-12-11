@@ -96,7 +96,24 @@ public sealed class VisualRegressionRunner : IVisualRegressionRunner
         return results;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Replaces the stored baseline for the given story with the current rendering in every configured viewport.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// All viewports are captured before any baseline is written. If a capture fails, returns an empty image,
+    /// or the token is cancelled, no baseline is touched, so a story's baselines are never left half-approved.
+    /// </para>
+    /// <para>
+    /// Once every capture has succeeded, the baselines are written in viewport order with
+    /// <see cref="CancellationToken.None"/>, so a cancellation arriving during the write phase cannot split the set.
+    /// </para>
+    /// </remarks>
+    /// <param name="storyId">The story to approve.</param>
+    /// <param name="cancellationToken">Cancellation token, checked before each capture.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="storyId"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No story with the given id is registered.</exception>
+    /// <exception cref="InvalidOperationException">The renderer returned a null or empty screenshot.</exception>
     public async Task ApproveAsync(string storyId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(storyId);
@@ -104,13 +121,26 @@ public sealed class VisualRegressionRunner : IVisualRegressionRunner
         var story = _catalog.Find(storyId)
             ?? throw new KeyNotFoundException($"No story with id '{storyId}' is registered.");
 
+        var captures = new List<(Viewport Viewport, byte[] Png)>();
+
         foreach (var viewport in _options.Viewports)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             var screenshot = await _renderer.CaptureScreenshotAsync(story, viewport, cancellationToken);
 
-            await _store.WriteAsync(story.Id, viewport, screenshot, cancellationToken);
+            if (screenshot is null || screenshot.Length == 0)
+            {
+                throw new InvalidOperationException(
+                    $"Renderer returned an empty screenshot for story '{story.Id}' at {viewport.Width}x{viewport.Height}.");
+            }
+
+            captures.Add((viewport, screenshot));
+        }
+
+        foreach (var (viewport, png) in captures)
+        {
+            await _store.WriteAsync(story.Id, viewport, png, CancellationToken.None);
         }
     }
 }

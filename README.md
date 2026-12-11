@@ -159,7 +159,7 @@ After you review the diff image and decide the change is intended, replace the b
 await runner.ApproveAsync("buttons/primary");
 ```
 
-`ApproveAsync` captures the story in every configured viewport and overwrites its baselines. It throws `KeyNotFoundException` if the id is not registered. It does not delete diff images from earlier failed runs.
+`ApproveAsync` captures the story in every configured viewport and, only if every capture succeeds, overwrites all of its baselines. It throws `KeyNotFoundException` if the id is not registered. It does not delete diff images from earlier failed runs.
 
 ### xUnit example
 

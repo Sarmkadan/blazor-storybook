@@ -190,12 +190,129 @@ public sealed class VisualRegressionRunnerTests
         Assert.Null(store.Get("missing/story", Viewport.Desktop));
     }
 
-    /// <summary>Returns a configured PNG per story id, regardless of viewport.</summary>
+    [Fact]
+    public async Task ApproveAsync_SecondViewportCaptureFails_LeavesAllBaselinesUntouched()
+    {
+        var options = CreateOptions(viewports: [Viewport.Desktop, Viewport.Mobile]);
+        var catalog = CreateCatalog(options, StoryId);
+        var renderer = new FakeRenderer
+        {
+            OnCapture = (_, viewport) => viewport == Viewport.Mobile
+                ? throw new TimeoutException("Browser timed out.")
+                : Rendered,
+        };
+        renderer.Set(StoryId, Rendered);
+        var store = new InMemoryBaselineStore();
+        store.Seed(StoryId, Viewport.Desktop, Baseline);
+        store.Seed(StoryId, Viewport.Mobile, Baseline);
+        var comparer = new FakeComparer(ratio: 0.0);
+        var runner = CreateRunner(options, catalog, renderer, store, comparer);
+
+        await Assert.ThrowsAsync<TimeoutException>(() => runner.ApproveAsync(StoryId));
+
+        Assert.Equal(Baseline, store.Get(StoryId, Viewport.Desktop));
+        Assert.Equal(Baseline, store.Get(StoryId, Viewport.Mobile));
+    }
+
+    [Fact]
+    public async Task ApproveAsync_CancelledBetweenCaptures_LeavesAllBaselinesUntouched()
+    {
+        var options = CreateOptions(viewports: [Viewport.Desktop, Viewport.Mobile]);
+        var catalog = CreateCatalog(options, StoryId);
+        using var cts = new CancellationTokenSource();
+        var renderer = new FakeRenderer
+        {
+            OnCapture = (_, viewport) =>
+            {
+                if (viewport == Viewport.Desktop)
+                {
+                    cts.Cancel();
+                }
+
+                return Rendered;
+            },
+        };
+        renderer.Set(StoryId, Rendered);
+        var store = new InMemoryBaselineStore();
+        store.Seed(StoryId, Viewport.Desktop, Baseline);
+        store.Seed(StoryId, Viewport.Mobile, Baseline);
+        var comparer = new FakeComparer(ratio: 0.0);
+        var runner = CreateRunner(options, catalog, renderer, store, comparer);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => runner.ApproveAsync(StoryId, cts.Token));
+
+        Assert.Equal(Baseline, store.Get(StoryId, Viewport.Desktop));
+        Assert.Equal(Baseline, store.Get(StoryId, Viewport.Mobile));
+    }
+
+    [Fact]
+    public async Task ApproveAsync_EmptyScreenshot_ThrowsAndWritesNothing()
+    {
+        var options = CreateOptions(viewports: [Viewport.Desktop, Viewport.Mobile]);
+        var catalog = CreateCatalog(options, StoryId);
+        var renderer = new FakeRenderer
+        {
+            OnCapture = (_, viewport) => viewport == Viewport.Mobile ? Array.Empty<byte>() : Rendered,
+        };
+        renderer.Set(StoryId, Rendered);
+        var store = new InMemoryBaselineStore();
+        store.Seed(StoryId, Viewport.Desktop, Baseline);
+        store.Seed(StoryId, Viewport.Mobile, Baseline);
+        var comparer = new FakeComparer(ratio: 0.0);
+        var runner = CreateRunner(options, catalog, renderer, store, comparer);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => runner.ApproveAsync(StoryId));
+
+        Assert.Equal(
+            $"Renderer returned an empty screenshot for story '{StoryId}' at {Viewport.Mobile.Width}x{Viewport.Mobile.Height}.",
+            exception.Message);
+        Assert.Equal(Baseline, store.Get(StoryId, Viewport.Desktop));
+        Assert.Equal(Baseline, store.Get(StoryId, Viewport.Mobile));
+    }
+
+    [Fact]
+    public async Task ApproveAsync_AllCapturesSucceed_WritesEveryViewport()
+    {
+        var options = CreateOptions(viewports: [Viewport.Desktop, Viewport.Mobile]);
+        var catalog = CreateCatalog(options, StoryId);
+        var renderer = new FakeRenderer();
+        renderer.Set(StoryId, Rendered);
+        var store = new InMemoryBaselineStore();
+        store.Seed(StoryId, Viewport.Desktop, Baseline);
+        store.Seed(StoryId, Viewport.Mobile, Baseline);
+        var comparer = new FakeComparer(ratio: 0.0);
+        var runner = CreateRunner(options, catalog, renderer, store, comparer);
+
+        await runner.ApproveAsync(StoryId);
+
+        Assert.Equal(Rendered, store.Get(StoryId, Viewport.Desktop));
+        Assert.Equal(Rendered, store.Get(StoryId, Viewport.Mobile));
+    }
+
+    [Fact]
+    public async Task ApproveAsync_NullId_ThrowsArgumentNull()
+    {
+        var options = CreateOptions();
+        var catalog = CreateCatalog(options, StoryId);
+        var renderer = new FakeRenderer();
+        var store = new InMemoryBaselineStore();
+        var comparer = new FakeComparer(ratio: 0.0);
+        var runner = CreateRunner(options, catalog, renderer, store, comparer);
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => runner.ApproveAsync(null!));
+
+        Assert.Equal(0, renderer.Captures);
+    }
+
+    /// <summary>Returns a configured PNG per story id, regardless of viewport, unless <see cref="OnCapture"/> is set.</summary>
     private sealed class FakeRenderer : IStoryRenderer
     {
         private readonly Dictionary<string, byte[]> _captures = new(StringComparer.OrdinalIgnoreCase);
 
         public int Captures { get; private set; }
+
+        /// <summary>Optional hook that replaces the configured PNG for each capture.</summary>
+        public Func<IStory, Viewport, byte[]>? OnCapture { get; init; }
 
         public void Set(string storyId, byte[] png)
         {
@@ -212,6 +329,11 @@ public sealed class VisualRegressionRunnerTests
             cancellationToken.ThrowIfCancellationRequested();
 
             Captures++;
+
+            if (OnCapture is not null)
+            {
+                return Task.FromResult(OnCapture(story, viewport));
+            }
 
             if (!_captures.TryGetValue(story.Id, out var png))
             {
