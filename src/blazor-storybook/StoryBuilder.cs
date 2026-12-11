@@ -88,9 +88,10 @@ public sealed class StoryBuilder
     /// <param name="tag">The tag, e.g. <c>form</c>.</param>
     /// <returns>This builder, for chaining.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="tag"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="tag"/> is empty or whitespace.</exception>
     public StoryBuilder WithTag(string tag)
     {
-        ArgumentNullException.ThrowIfNull(tag);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tag);
 
         _tags.Add(tag);
         return this;
@@ -102,6 +103,7 @@ public sealed class StoryBuilder
     /// <param name="tags">The tags to add.</param>
     /// <returns>This builder, for chaining.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="tags"/> or one of its elements is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">One of the tags is empty or whitespace.</exception>
     public StoryBuilder WithTags(params string[] tags)
     {
         ArgumentNullException.ThrowIfNull(tags);
@@ -127,24 +129,14 @@ public sealed class StoryBuilder
             throw new InvalidOperationException("Story id must not be empty to build a story.");
         }
 
-        string title = string.IsNullOrWhiteSpace(_title)
-            ? DeriveTitle(trimmedId)
-            : _title;
-
-        return new Story(trimmedId, title, _componentType, _parameters, _tags);
-    }
-
-    private static string DeriveTitle(string id)
-    {
-        int lastSlash = id.LastIndexOf('/');
-        string segment = lastSlash < 0 ? id : id[(lastSlash + 1)..];
-
-        string words = segment.Replace('-', ' ').Replace('_', ' ').Trim();
-        if (words.Length == 0)
+        string derivedTitle = StoryId.ToDisplayTitle(trimmedId);
+        if (string.IsNullOrWhiteSpace(derivedTitle))
         {
-            return id;
+            derivedTitle = StoryId.Normalize(trimmedId);
         }
 
-        return char.ToUpperInvariant(words[0]) + words[1..];
+        string title = string.IsNullOrWhiteSpace(_title) ? derivedTitle : _title;
+
+        return new Story(trimmedId, title, _componentType, _parameters, _tags);
     }
 }
